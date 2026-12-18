@@ -1,3 +1,32 @@
+const RECIPES = {
+  "Herbal Soup": { ingredients: { greens: 1 }, image: "assets/herbal-soup.png" },
+  "Bean & Corn Soup": { ingredients: { beans: 1, corn: 1 }, image: "assets/bean-and-corn-soup.png" },
+  "Green Bean Soup": { ingredients: { greens: 1, beans: 1 }, image: "assets/herbal-soup.png" },
+  "Green Corn Soup": { ingredients: { greens: 1, corn: 1 }, image: "assets/herbal-soup.png" },
+  "Steakhouse Salad": { ingredients: { lettuce: 1, croutons: 1, "cooked-steak": 1 }, image: "assets/herbal-soup.png" },
+  "Steak Rice Bowl": { ingredients: { "cooked-steak": 1, rice: 1 }, image: "assets/bean-and-corn-soup.png" },
+  "Hearty Steak Stew": { ingredients: { "raw-steak": 1, greens: 1, beans: 1 }, image: "assets/bean-and-corn-soup.png" },
+  "Garden Rice": { ingredients: { lettuce: 1, rice: 1 }, image: "assets/herbal-soup.png" },
+  "Crunchy Rice": { ingredients: { croutons: 1, rice: 1 }, image: "assets/bean-and-corn-soup.png" }
+};
+
+const GUEST_NAMES = [
+  "Arthur", "Ben", "Caleb", "Daniel", "David", "Derek", "Devon", "Eddie",
+  "Eli", "Felix", "Frank", "Gabriel", "Gavin", "George", "Grant", "Hector",
+  "Henry", "Isaac", "Isaiah", "Jack", "Jacob", "James", "Javier", "Jesse",
+  "Joel", "Jonas", "Jordan", "Jose", "Julian", "Keith", "Leo", "Liam",
+  "Lucas", "Luis", "Malcolm", "Marco", "Marcus", "Martin", "Mateo", "Micah",
+  "Miles", "Nathan", "Noah", "Nolan", "Omar", "Oscar", "Owen", "Paul",
+  "Peter", "Rafael", "Ray", "Ruben", "Sam", "Samuel", "Simon", "Theo",
+  "Thomas", "Victor", "Walter", "Wes"
+];
+
+function getRandomGuestName(activeNames = []) {
+  const available = GUEST_NAMES.filter(name => !activeNames.includes(name));
+  const pool = available.length > 0 ? available : GUEST_NAMES;
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
 const state = {
   mode: "idle",
   time: 60,
@@ -5,8 +34,8 @@ const state = {
   streak: 0,
   activeEvent: "none",
   pots: [
-    { status: "empty", ingredients: [], dish: null, timer: null, assembleTimer: null },
-    { status: "empty", ingredients: [], dish: null, timer: null, assembleTimer: null }
+    { status: "empty", targetRecipe: null, needed: {}, added: {}, guestIndex: null, dish: null, timer: null },
+    { status: "empty", targetRecipe: null, needed: {}, added: {}, guestIndex: null, dish: null, timer: null }
   ]
 };
 
@@ -23,18 +52,13 @@ let patienceId = null;
 let sessionId = 0;
 let guests = [null, null, null];
 let patience = [20, 20, 20];
+let guestNames = [null, null, null];
+let selectedGuestIndex = null;
 let refillTimers = [];
 let rainFrame = null;
 let rainRunning = false;
 
-function setStatus(message) {
-  statusEl.textContent = message;
-}
-
-function dishIcon(dish) {
-  const source = dish === "Hot Soup" ? "assets/herbal-soup.png" : "assets/bean-and-corn-soup.png";
-  return `<img class="dish-icon" src="${source}" alt="">`;
-}
+function setStatus(message) { statusEl.textContent = message; }
 
 function updateDisplay() {
   timeEl.textContent = state.time;
@@ -47,10 +71,19 @@ function clearTimers() {
   clearInterval(patienceId);
   refillTimers.forEach(clearTimeout);
   refillTimers = [];
-  state.pots.forEach(pot => {
-    clearTimeout(pot.timer);
-    clearTimeout(pot.assembleTimer);
-  });
+  state.pots.forEach(pot => clearTimeout(pot.timer));
+}
+
+function resetPot(index) {
+  const pot = state.pots[index];
+  pot.status = "empty";
+  pot.targetRecipe = null;
+  pot.needed = {};
+  pot.added = {};
+  pot.guestIndex = null;
+  pot.dish = null;
+  pot.timer = null;
+  renderPot(index);
 }
 
 function resetGame() {
@@ -62,22 +95,17 @@ function resetGame() {
   state.served = 0;
   state.streak = 0;
   state.activeEvent = "none";
-  state.pots.forEach((pot, i) => {
-    pot.status = "empty";
-    pot.ingredients = [];
-    pot.dish = null;
-    pot.timer = null;
-    pot.assembleTimer = null;
-    renderPot(i);
-  });
+  state.pots.forEach((_, i) => resetPot(i));
   guests = [null, null, null];
   patience = [20, 20, 20];
-  guestEls.forEach((guest, i) => renderGuest(i, newGuest(), true));
+  guestNames = [null, null, null];
+  selectedGuestIndex = null;
+  guestEls.forEach((_, i) => renderGuest(i, newGuest(), true));
   endScreen.hidden = true;
   startButton.textContent = "Start";
   setEvent("none");
-  setStatus("Press Start to open the kitchen.");
   setStockLock(false);
+  setStatus("Press Start to open the kitchen.");
   updateDisplay();
 }
 
@@ -87,7 +115,6 @@ function startGame() {
   state.mode = "playing";
   startButton.textContent = "Restart";
   setStatus("The kitchen is open.");
-
   clockId = setInterval(() => {
     state.time -= 1;
     updateDisplay();
@@ -104,12 +131,7 @@ function endGame() {
   state.mode = "ended";
   clearTimers();
   stopRain();
-  state.pots.forEach((pot, i) => {
-    pot.status = "empty";
-    pot.ingredients = [];
-    pot.dish = null;
-    renderPot(i);
-  });
+  state.pots.forEach((_, i) => resetPot(i));
   document.getElementById("final-served").textContent = state.served;
   document.getElementById("final-streak").textContent = state.streak;
   endScreen.hidden = false;
@@ -122,20 +144,19 @@ function setEvent(eventName) {
   }
   state.activeEvent = eventName;
   const banner = document.getElementById("event-banner");
+  banner.className = "event-banner " + (eventName === "none" ? "calm" : eventName);
   const icon = document.getElementById("event-icon");
   const name = document.getElementById("event-name");
   const tip = document.getElementById("event-tip");
-  banner.className = "event-banner " + (eventName === "none" ? "calm" : eventName);
-
   if (eventName === "storm") {
     icon.textContent = "STORM";
     name.textContent = "Heavy Storm";
-    tip.textContent = "Neighbors are cold! Hot Soup is in high demand.";
+    tip.textContent = "Neighbors are cold! Herbal Soup is in high demand.";
     if (state.mode === "playing") startRain();
   } else if (eventName === "missing_stock") {
     icon.textContent = "STOCK";
     name.textContent = "Missing Stock";
-    tip.textContent = "Beans & Corn Stew is temporarily unavailable.";
+    tip.textContent = "Bean & Corn Soup is temporarily unavailable.";
     stopRain();
     setStockLock(true);
   } else {
@@ -160,17 +181,24 @@ function setStockLock(locked) {
 }
 
 function newGuest() {
-  if (state.activeEvent === "storm" && Math.random() < 0.85) return "Hot Soup";
-  if (state.activeEvent === "missing_stock" && Math.random() < 0.6) return "Beans & Corn Stew";
-  return Math.random() < 0.5 ? "Hot Soup" : "Beans & Corn Stew";
+  if (state.activeEvent === "storm" && Math.random() < 0.85) return "Herbal Soup";
+  if (state.activeEvent === "missing_stock" && Math.random() < 0.6) return "Bean & Corn Soup";
+  const dishes = Object.keys(RECIPES);
+  return dishes[Math.floor(Math.random() * dishes.length)];
 }
 
 function renderGuest(index, dish, resetPatience) {
   guests[index] = dish;
-  if (resetPatience) patience[index] = 20;
+  if (resetPatience) {
+    patience[index] = 20;
+    guestEls[index].classList.remove("selected");
+    const activeNames = guestNames.filter(Boolean);
+    guestNames[index] = getRandomGuestName(activeNames);
+  }
   const guest = guestEls[index];
-  guest.querySelector(".speech").innerHTML = `Wanting <strong>${dishIcon(dish)} ${dish}</strong>`;
-  const needsResponse = state.activeEvent === "missing_stock" && dish === "Beans & Corn Stew";
+  guest.draggable = state.mode === "playing";
+  guest.querySelector(".speech").innerHTML = `Guest ${guestNames[index] || "____"}<br>Wanting <strong>${dish}</strong>`;
+  const needsResponse = state.activeEvent === "missing_stock" && dish === "Bean & Corn Soup";
   guest.classList.toggle("needs-response", needsResponse);
   guest.style.cursor = needsResponse ? "pointer" : "default";
   renderPatience(index);
@@ -194,14 +222,19 @@ function tickPatience() {
 }
 
 function guestLeaves(index) {
-  if (!guests[index] || state.mode !== "playing") return;
+  if (!guests[index]) return;
   guests[index] = null;
+  guestNames[index] = null;
+  guestEls[index].classList.remove("selected");
   patience[index] = 0;
   state.streak = 0;
   updateDisplay();
-  renderPatience(index);
   guestEls[index].querySelector(".speech").textContent = "Stepped out";
+  guestEls[index].draggable = false;
   setStatus("A neighbor had to head out.");
+  state.pots.forEach((pot, i) => {
+    if (pot.guestIndex === index && pot.status === "empty") resetPot(i);
+  });
   const timer = setTimeout(() => {
     if (state.mode === "playing") renderGuest(index, newGuest(), true);
   }, 2500);
@@ -210,9 +243,12 @@ function guestLeaves(index) {
 
 function apologize(index) {
   if (state.mode !== "playing" || state.activeEvent !== "missing_stock") return;
-  if (guests[index] !== "Beans & Corn Stew") return;
+  if (guests[index] !== "Bean & Corn Soup") return;
   setStatus("Sorry, it's unavailable — guest thanked you and stepped out.");
   guests[index] = null;
+  guestNames[index] = null;
+  guestEls[index].classList.remove("selected");
+  guestEls[index].draggable = false;
   guestEls[index].classList.remove("needs-response");
   guestEls[index].querySelector(".speech").textContent = "Stepped out";
   const timer = setTimeout(() => {
@@ -221,87 +257,103 @@ function apologize(index) {
   refillTimers.push(timer);
 }
 
-function allowDrop(event) {
-  event.preventDefault();
+function allowDrop(event) { event.preventDefault(); }
+
+function dragGuest(event) {
+  const card = event.currentTarget;
+  const index = Number(card.dataset.guest);
+  if (!guests[index]) {
+    event.preventDefault();
+    return;
+  }
+  if (state.activeEvent === "missing_stock" && guests[index] === "Bean & Corn Soup") {
+    event.preventDefault();
+    setStatus("That recipe is unavailable.");
+    return;
+  }
+  if (event.dataTransfer && card) event.dataTransfer.setDragImage(card, card.offsetWidth / 2, card.offsetHeight / 2);
+  event.dataTransfer.setData("application/x-guest", String(index));
+  event.dataTransfer.setData("text/plain", "guest:" + index);
 }
 
 function dragIngredient(event) {
   const ingredient = event.currentTarget.dataset.ingredient;
   if (state.activeEvent === "missing_stock" && ["beans", "corn"].includes(ingredient)) {
     event.preventDefault();
-    setStatus("Beans & Corn Stew ingredients are out of stock.");
+    setStatus("Bean & Corn Soup ingredients are out of stock.");
     return;
   }
-  event.dataTransfer.setData("text/plain", ingredient);
+  event.dataTransfer.setData("application/x-ingredient", ingredient);
+  event.dataTransfer.setData("text/plain", "ingredient:" + ingredient);
 }
 
 function dropPot(event) {
   event.preventDefault();
-  startCooking(Number(event.currentTarget.dataset.pot), event.dataTransfer.getData("text/plain"));
-  event.currentTarget.classList.remove("drag-over");
+  const potIndex = Number(event.currentTarget.dataset.pot);
+  const guestIndex = event.dataTransfer.getData("application/x-guest");
+  const ingredient = event.dataTransfer.getData("application/x-ingredient");
+  if (guestIndex !== "") assignGuestToPot(potIndex, Number(guestIndex));
+  else if (ingredient) addIngredientToPot(potIndex, ingredient);
 }
 
-function startCooking(potIndex, ingredient) {
-  if (state.mode !== "playing") {
-    setStatus("Start the kitchen before cooking.");
-    return;
-  }
-  if (!["greens", "beans", "corn"].includes(ingredient)) {
-    setStatus("Unknown ingredient.");
-    return;
-  }
-  if (state.activeEvent === "missing_stock" && ["beans", "corn"].includes(ingredient)) {
-    setStatus("Beans & Corn Stew ingredients are out of stock.");
-    return;
-  }
+function assignGuestToPot(potIndex, guestIndex) {
   const pot = state.pots[potIndex];
-  if (!pot) return;
+  if (pot.targetRecipe || pot.status !== "empty") {
+    setStatus("That pot already has a recipe or is cooking.");
+    return;
+  }
+  if (guests[guestIndex] == null) {
+    setStatus("That guest is no longer waiting.");
+    return;
+  }
+  const dish = guests[guestIndex];
+  pot.targetRecipe = dish;
+  pot.needed = {};
+  Object.keys(RECIPES[dish].ingredients).forEach(ingredient => {
+    pot.needed[ingredient] = 1 + Math.floor(Math.random() * 3);
+  });
+  pot.added = {};
+  pot.guestIndex = guestIndex;
+  pot.status = "targeted";
+  renderPot(potIndex);
+  setStatus(`${dish} assigned to pot ${potIndex + 1}.`);
+}
+
+function addIngredientToPot(potIndex, ingredient) {
+  const pot = state.pots[potIndex];
+  if (!pot.targetRecipe) {
+    setStatus("Assign a guest recipe to this pot first.");
+    return;
+  }
   if (pot.status === "cooking" || pot.status === "full") {
     setStatus("That pot already has a dish cooking or ready.");
     return;
   }
-
-  if (ingredient === "greens") {
-    if (pot.status !== "empty") {
-      setStatus("That pot is already being prepared.");
-      return;
-    }
-    beginCook(potIndex, "Hot Soup");
+  if (state.activeEvent === "missing_stock" && ["beans", "corn"].includes(ingredient)) {
+    setStatus("Bean & Corn Soup ingredients are out of stock.");
     return;
   }
-
-  if (pot.status === "empty") {
-    pot.status = "assembling";
-    pot.ingredients = [ingredient];
-    scheduleAssembly(potIndex);
-  } else if (pot.status === "assembling") {
-    if (pot.ingredients.includes(ingredient)) {
-      setStatus("That ingredient is already in the pot.");
-      return;
-    }
-    pot.ingredients.push(ingredient);
-    scheduleAssembly(potIndex);
-  } else {
-    setStatus("That pot is already being prepared.");
+  const needed = pot.needed[ingredient] || 0;
+  const added = pot.added[ingredient] || 0;
+  if (!needed) {
+    setStatus(`${ingredient} is not needed for ${pot.targetRecipe}.`);
     return;
   }
+  if (added >= needed) {
+    setStatus(`${ingredient} is already satisfied.`);
+    return;
+  }
+  pot.added[ingredient] = added + 1;
   renderPot(potIndex);
-  setStatus("Preparing Beans & Corn Stew.");
+  if (Object.keys(pot.needed).every(name => (pot.added[name] || 0) >= pot.needed[name])) beginCook(potIndex);
 }
 
-function scheduleAssembly(potIndex) {
+function beginCook(potIndex) {
   const pot = state.pots[potIndex];
-  clearTimeout(pot.assembleTimer);
-  pot.assembleTimer = setTimeout(() => beginCook(potIndex, "Beans & Corn Stew"), 600);
-}
-
-function beginCook(potIndex, dish) {
-  const pot = state.pots[potIndex];
-  if (pot.status === "cooking" || pot.status === "full") return;
   pot.status = "cooking";
-  pot.dish = dish;
+  pot.dish = pot.targetRecipe;
   renderPot(potIndex);
-  setStatus(`Cooking ${dish}.`);
+  setStatus(`Cooking ${pot.dish}.`);
   const cookingSession = sessionId;
   const started = Date.now();
   const progressTimer = setInterval(() => {
@@ -309,8 +361,7 @@ function beginCook(potIndex, dish) {
       clearInterval(progressTimer);
       return;
     }
-    const percent = Math.min(100, (Date.now() - started) / 20);
-    renderProgress(potIndex, percent);
+    renderProgress(potIndex, Math.min(100, (Date.now() - started) / 20));
   }, 100);
   pot.timer = setTimeout(() => {
     clearInterval(progressTimer);
@@ -318,7 +369,7 @@ function beginCook(potIndex, dish) {
     pot.status = "full";
     renderProgress(potIndex, 100);
     renderPot(potIndex);
-    setStatus(`${dish} is ready.`);
+    setStatus(`${pot.dish} is ready.`);
   }, 2000);
 }
 
@@ -328,43 +379,58 @@ function renderProgress(potIndex, percent) {
   potEl.querySelector(".progress").setAttribute("aria-valuenow", String(Math.round(percent)));
 }
 
-function renderPot(potIndex) {
-  const pot = state.pots[potIndex];
-  const potEl = potEls[potIndex];
+function renderPot(index) {
+  const pot = state.pots[index];
+  const potEl = potEls[index];
   const image = potEl.querySelector(".pot-image");
+  const target = potEl.querySelector(".pot-target");
   const ready = potEl.querySelector(".ready-bowl");
   potEl.className = "pot";
-  if (pot.status === "cooking" || pot.status === "assembling") potEl.classList.add("cooking");
+  if (pot.status === "cooking") potEl.classList.add("cooking");
   if (pot.status === "full") potEl.classList.add("full");
   image.hidden = false;
-  image.src = pot.status === "empty" ? "assets/pot-empty.png" : "assets/pot-cooking.png";
+  image.src = pot.status === "empty" || pot.status === "targeted" ? "assets/pot-empty.png" : "assets/pot-cooking.png";
+  if (!pot.targetRecipe) {
+    target.textContent = "Drop a guest here to choose a recipe.";
+  } else {
+    const needs = Object.keys(pot.needed).map(name => {
+      const labels = {
+        greens: "Greens", beans: "Beans", corn: "Corn", lettuce: "Lettuce",
+        croutons: "Croutons", rice: "Rice", "raw-steak": "Raw Steak", "cooked-steak": "Cooked Steak"
+      };
+      const label = labels[name] || name;
+      return `${label} ${(pot.added[name] || 0)}/${pot.needed[name]}`;
+    }).join(", ");
+    target.textContent = `Target: ${pot.targetRecipe} — Needs: ${needs}`;
+  }
   ready.disabled = pot.status !== "full";
   if (pot.status === "full") {
-    ready.innerHTML = `${dishIcon(pot.dish)} Serve ${pot.dish}`;
+    ready.innerHTML = `<img class="dish-icon" src="${RECIPES[pot.dish].image}" alt=""> Serve ${pot.dish}`;
+    ready.onclick = () => serveDish(index);
   } else {
-    ready.textContent = pot.status === "cooking" ? "Cooking…" : pot.status === "assembling" ? "Preparing…" : "Empty";
+    ready.textContent = pot.status === "cooking" ? "Cooking…" : pot.status === "targeted" ? "Add ingredients" : "Empty";
+    ready.onclick = null;
   }
-  ready.onclick = pot.status === "full" ? () => serveDish(potIndex) : null;
-  if (pot.status === "empty") renderProgress(potIndex, 0);
+  if (pot.status === "empty") renderProgress(index, 0);
 }
 
 function serveDish(potIndex) {
   const pot = state.pots[potIndex];
   if (pot.status !== "full") return;
-  const guestIndex = guests.findIndex(dish => dish === pot.dish);
-  if (guestIndex === -1) {
-    setStatus(`No waiting guest wants ${pot.dish}.`);
+  const guestIndex = pot.guestIndex;
+  if (guests[guestIndex] !== pot.dish) {
+    setStatus("The linked guest is no longer waiting.");
     return;
   }
   const servedDish = pot.dish;
-  pot.status = "empty";
-  pot.ingredients = [];
-  pot.dish = null;
   state.served += 1;
   state.streak += 1;
-  renderPot(potIndex);
   guests[guestIndex] = null;
-  guestEls[guestIndex].querySelector(".speech").innerHTML = "Thank you!";
+  guestNames[guestIndex] = null;
+  guestEls[guestIndex].classList.remove("selected");
+  guestEls[guestIndex].querySelector(".speech").textContent = "Thank you!";
+  guestEls[guestIndex].draggable = false;
+  resetPot(potIndex);
   updateDisplay();
   setStatus(`Bowl shared: ${servedDish}.`);
   const timer = setTimeout(() => {
@@ -394,7 +460,7 @@ function startRain() {
   function draw() {
     if (!rainRunning) return;
     rainContext.clearRect(0, 0, rainCanvas.width, rainCanvas.height);
-    rainContext.fillStyle = "rgba(70, 130, 180, .55)";
+    rainContext.fillStyle = "rgba(70,130,180,.55)";
     drops.forEach(drop => {
       rainContext.beginPath();
       rainContext.arc(drop.x, drop.y, 2, 0, Math.PI * 2);
@@ -415,31 +481,37 @@ function stopRain() {
   rainContext.clearRect(0, 0, rainCanvas.width, rainCanvas.height);
 }
 
-window.addEventListener("resize", () => {
-  if (rainRunning) resizeRain();
-});
-
-document.querySelectorAll(".ingredient").forEach(card => {
-  card.addEventListener("click", () => {
-    const ingredient = card.dataset.ingredient;
-    if (card.classList.contains("out-of-stock")) {
-      setStatus("Beans & Corn Stew ingredients are out of stock.");
-      return;
-    }
-    const potIndex = state.pots.findIndex(pot => pot.status === "empty");
-    if (potIndex === -1) {
-      setStatus("No empty pot.");
-      return;
-    }
-    startCooking(potIndex, ingredient);
-  });
-});
+window.addEventListener("resize", () => { if (rainRunning) resizeRain(); });
 
 guestEls.forEach(guest => {
   guest.addEventListener("click", () => {
     const index = Number(guest.dataset.guest);
-    if (state.activeEvent === "missing_stock" && guests[index] === "Beans & Corn Stew") apologize(index);
+    if (!guests[index]) return;
+    selectedGuestIndex = selectedGuestIndex === index ? null : index;
+    guestEls.forEach((card, cardIndex) => {
+      card.classList.toggle("selected", cardIndex === selectedGuestIndex);
+    });
+    if (state.activeEvent === "missing_stock" && guests[index] === "Bean & Corn Soup") apologize(index);
   });
+});
+
+potEls.forEach(potEl => {
+  potEl.addEventListener("dragover", allowDrop);
+  potEl.addEventListener("drop", dropPot);
+  potEl.addEventListener("click", event => {
+    const potIndex = Number(potEl.dataset.pot);
+    if (potEl.querySelector(".ready-bowl").contains(event.target)) return;
+    if (selectedGuestIndex === null) {
+      setStatus("Select a guest first.");
+      return;
+    }
+    assignGuestToPot(potIndex, selectedGuestIndex);
+    if (state.pots[potIndex].guestIndex === selectedGuestIndex) {
+      guestEls[selectedGuestIndex].classList.remove("selected");
+      selectedGuestIndex = null;
+    }
+  });
+  potEl.querySelector(".ready-bowl").addEventListener("click", event => event.stopPropagation());
 });
 
 startButton.addEventListener("click", startGame);
