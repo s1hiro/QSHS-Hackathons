@@ -51,7 +51,7 @@ let clockId = null;
 let patienceId = null;
 let sessionId = 0;
 let guests = [null, null, null];
-let patience = [20, 20, 20];
+let patience = [40, 40, 40];
 let guestNames = [null, null, null];
 let selectedGuestIndex = null;
 let refillTimers = [];
@@ -97,7 +97,7 @@ function resetGame() {
   state.activeEvent = "none";
   state.pots.forEach((_, i) => resetPot(i));
   guests = [null, null, null];
-  patience = [20, 20, 20];
+  patience = [40, 40, 40];
   guestNames = [null, null, null];
   selectedGuestIndex = null;
   guestEls.forEach((_, i) => renderGuest(i, newGuest(), true));
@@ -190,7 +190,7 @@ function newGuest() {
 function renderGuest(index, dish, resetPatience) {
   guests[index] = dish;
   if (resetPatience) {
-    patience[index] = 20;
+    patience[index] = 40;
     guestEls[index].classList.remove("selected");
     const activeNames = guestNames.filter(Boolean);
     guestNames[index] = getRandomGuestName(activeNames);
@@ -207,7 +207,7 @@ function renderGuest(index, dish, resetPatience) {
 function renderPatience(index) {
   const guest = guestEls[index];
   const amount = Math.max(0, patience[index]);
-  guest.querySelector(".patience-bar").style.width = `${amount / 20 * 100}%`;
+  guest.querySelector(".patience-bar").style.width = `${amount / 40 * 100}%`;
   guest.querySelector(".patience-label").textContent = `${amount.toFixed(1)}s`;
 }
 
@@ -391,7 +391,7 @@ function renderPot(index) {
   image.hidden = false;
   image.src = pot.status === "empty" || pot.status === "targeted" ? "assets/pot-empty.png" : "assets/pot-cooking.png";
   if (!pot.targetRecipe) {
-    target.textContent = "Drop a guest here to choose a recipe.";
+    target.textContent = "Pick a guest.";
   } else {
     const needs = Object.keys(pot.needed).map(name => {
       const labels = {
@@ -406,7 +406,7 @@ function renderPot(index) {
   ready.disabled = pot.status !== "full";
   if (pot.status === "full") {
     ready.innerHTML = `<img class="dish-icon" src="${RECIPES[pot.dish].image}" alt=""> Serve ${pot.dish}`;
-    ready.onclick = () => serveDish(index);
+    ready.onclick = null;
   } else {
     ready.textContent = pot.status === "cooking" ? "Cooking…" : pot.status === "targeted" ? "Add ingredients" : "Empty";
     ready.onclick = null;
@@ -501,6 +501,10 @@ potEls.forEach(potEl => {
   potEl.addEventListener("click", event => {
     const potIndex = Number(potEl.dataset.pot);
     if (potEl.querySelector(".ready-bowl").contains(event.target)) return;
+    if (state.pots[potIndex].status === "full") {
+      serveDish(potIndex);
+      return;
+    }
     if (selectedGuestIndex === null) {
       setStatus("Select a guest first.");
       return;
@@ -511,7 +515,10 @@ potEls.forEach(potEl => {
       selectedGuestIndex = null;
     }
   });
-  potEl.querySelector(".ready-bowl").addEventListener("click", event => event.stopPropagation());
+  potEl.querySelector(".ready-bowl").addEventListener("click", event => {
+    event.stopPropagation();
+    if (state.pots[Number(potEl.dataset.pot)].status === "full") serveDish(Number(potEl.dataset.pot));
+  });
 });
 
 startButton.addEventListener("click", startGame);
