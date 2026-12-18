@@ -20,6 +20,11 @@
     <span id="event-icon" class="event-icon" aria-hidden="true">CALM</span>
     <strong id="event-name">Calm Shift</strong>
     <span id="event-tip">Kitchen running smoothly.</span>
+    <button id="test-storm" type="button">Test Storm</button>
+    <button id="test-stock" type="button">Test Missing Stock</button>
+    <button id="reset-event" type="button">Reset Event</button>
+    <button id="test-add-pot" type="button">Test Add Pot</button>
+    <button id="test-remove-pot" type="button">Test Remove Pot</button>
   </section>
 
   <div class="workspace">
@@ -28,24 +33,40 @@
 
       <section class="community" aria-labelledby="community-title">
         <h2 id="community-title">Community Table</h2>
+        <div class="unlock-trackers">
+          <div class="streak-pot-progress" aria-label="Progress to an extra pot">
+            <div class="streak-pot-fill"></div>
+            <small>Extra pot <span id="streak-pot-count">0</span>/10</small>
+          </div>
+          <div class="served-pot-progress" aria-label="Progress to a faster pot">
+            <div class="served-pot-fill"></div>
+            <small>Fast pot <span id="served-pot-count">0</span>/5</small>
+          </div>
+        </div>
         <div id="guests" class="guests">
           <article class="guest" data-guest="0">
             <img src="assets/guest-neutral.png" alt="" onerror="this.hidden=true">
-            <div class="speech">Waiting for <strong>—</strong></div>
-            <div class="patience"><span class="patience-bar"></span></div>
-            <small class="patience-label">40.0s</small>
+            <div class="guest-details">
+              <div class="speech">Waiting for <strong>—</strong></div>
+              <div class="patience"><span class="patience-bar"></span></div>
+              <small class="patience-label">40.0s</small>
+            </div>
           </article>
           <article class="guest" data-guest="1">
             <img src="assets/guest-neutral.png" alt="" onerror="this.hidden=true">
-            <div class="speech">Waiting for <strong>—</strong></div>
-            <div class="patience"><span class="patience-bar"></span></div>
-            <small class="patience-label">40.0s</small>
+            <div class="guest-details">
+              <div class="speech">Waiting for <strong>—</strong></div>
+              <div class="patience"><span class="patience-bar"></span></div>
+              <small class="patience-label">40.0s</small>
+            </div>
           </article>
           <article class="guest" data-guest="2">
             <img src="assets/guest-neutral.png" alt="" onerror="this.hidden=true">
-            <div class="speech">Waiting for <strong>—</strong></div>
-            <div class="patience"><span class="patience-bar"></span></div>
-            <small class="patience-label">40.0s</small>
+            <div class="guest-details">
+              <div class="speech">Waiting for <strong>—</strong></div>
+              <div class="patience"><span class="patience-bar"></span></div>
+              <small class="patience-label">40.0s</small>
+            </div>
           </article>
         </div>
       </section>
@@ -54,18 +75,22 @@
         <h2 id="cooking-title">Cooking Pots</h2>
         <div id="pots" class="pots">
           <div class="pot" data-pot="0">
-            <img class="pot-image" src="assets/pot-empty.png" alt="" onerror="this.hidden=true; this.nextElementSibling.hidden=false">
-            <span class="pot-fallback" hidden>Pot</span>
+            <img class="pot-image" src="assets/pot-empty.png" alt="">
             <p class="pot-target">Pick a guest.</p>
             <div class="progress" role="progressbar" aria-label="Cooking progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-bar"></div></div>
-            <button class="ready-bowl" type="button" disabled>Empty</button>
+            <button class="ready-bowl" type="button" disabled hidden>Empty</button>
           </div>
           <div class="pot" data-pot="1">
-            <img class="pot-image" src="assets/pot-empty.png" alt="" onerror="this.hidden=true; this.nextElementSibling.hidden=false">
-            <span class="pot-fallback" hidden>Pot</span>
+            <img class="pot-image" src="assets/pot-empty.png" alt="">
             <p class="pot-target">Pick a guest.</p>
             <div class="progress" role="progressbar" aria-label="Cooking progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-bar"></div></div>
-            <button class="ready-bowl" type="button" disabled>Empty</button>
+            <button class="ready-bowl" type="button" disabled hidden>Empty</button>
+          </div>
+          <div class="pot" data-pot="2" hidden>
+            <img class="pot-image" src="assets/pot-empty.png" alt="">
+            <p class="pot-target">Pick a guest.</p>
+            <div class="progress" role="progressbar" aria-label="Cooking progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-bar"></div></div>
+            <button class="ready-bowl" type="button" disabled hidden>Empty</button>
           </div>
         </div>
       </section>
@@ -155,8 +180,8 @@
 
   <section id="end-screen" class="end-screen" hidden>
     <h2>Kitchen closed</h2>
-    <p>Bowls Served: <strong id="final-served">0</strong></p>
-    <p>Streak: <strong id="final-streak">0</strong></p>
+    <p class="served-result">Bowls Served: <strong id="final-served">0</strong></p>
+    <p class="streak-result">Streak: <strong id="final-streak">0</strong></p>
     <button id="play-again" type="button">Play Again</button>
   </section>
 

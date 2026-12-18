@@ -10,6 +10,8 @@ const RECIPES = {
   "Crunchy Rice": { ingredients: { croutons: 1, rice: 1 }, image: "assets/bean-and-corn-soup.png" }
 };
 
+const STORM_SOUPS = ["Herbal Soup", "Bean & Corn Soup", "Hearty Steak Stew"];
+
 const GUEST_NAMES = [
   "Arthur", "Ben", "Caleb", "Daniel", "David", "Derek", "Devon", "Eddie",
   "Eli", "Felix", "Frank", "Gabriel", "Gavin", "George", "Grant", "Hector",
@@ -35,6 +37,7 @@ const state = {
   activeEvent: "none",
   pots: [
     { status: "empty", targetRecipe: null, needed: {}, added: {}, guestIndex: null, dish: null, timer: null },
+    { status: "empty", targetRecipe: null, needed: {}, added: {}, guestIndex: null, dish: null, timer: null },
     { status: "empty", targetRecipe: null, needed: {}, added: {}, guestIndex: null, dish: null, timer: null }
   ]
 };
@@ -55,8 +58,24 @@ let patience = [40, 40, 40];
 let guestNames = [null, null, null];
 let selectedGuestIndex = null;
 let refillTimers = [];
+let extraPotUnlocked = false;
+let fastPotUnlocked = false;
 let rainFrame = null;
 let rainRunning = false;
+let manualEvent = false;
+let manualEventTimeout = null;
+let resetEventPhase = null;
+
+function automaticEventPhase() {
+  if (state.time <= 45 && state.time > 30) return "storm";
+  if (state.time <= 30 && state.time > 15) return "missing_stock";
+  return "none";
+}
+
+function recipeUnavailable(dish) {
+  if (state.activeEvent !== "missing_stock" || !dish || !RECIPES[dish]) return false;
+  return Object.keys(RECIPES[dish].ingredients).some(ingredient => ["beans", "corn"].includes(ingredient));
+}
 
 function setStatus(message) { statusEl.textContent = message; }
 
@@ -64,11 +83,23 @@ function updateDisplay() {
   timeEl.textContent = state.time;
   servedEl.textContent = state.served;
   streakEl.textContent = state.streak;
+  updateStreakPotProgress();
+}
+
+function updateStreakPotProgress() {
+  const count = Math.min(state.streak, 10);
+  document.getElementById("streak-pot-count").textContent = count;
+  document.querySelector(".streak-pot-fill").style.width = `${count * 10}%`;
+  const servedCount = Math.min(state.served, 5);
+  document.getElementById("served-pot-count").textContent = servedCount;
+  document.querySelector(".served-pot-fill").style.width = `${servedCount * 20}%`;
 }
 
 function clearTimers() {
   clearInterval(clockId);
   clearInterval(patienceId);
+  clearTimeout(manualEventTimeout);
+  manualEventTimeout = null;
   refillTimers.forEach(clearTimeout);
   refillTimers = [];
   state.pots.forEach(pot => clearTimeout(pot.timer));
@@ -91,11 +122,18 @@ function resetGame() {
   stopRain();
   sessionId += 1;
   state.mode = "idle";
+  manualEvent = false;
+  resetEventPhase = null;
   state.time = 60;
   state.served = 0;
   state.streak = 0;
+  extraPotUnlocked = false;
+  fastPotUnlocked = false;
   state.activeEvent = "none";
   state.pots.forEach((_, i) => resetPot(i));
+  potEls[2].hidden = true;
+  document.getElementById("pots").classList.remove("extra-pot-active");
+  updateStreakPotProgress();
   guests = [null, null, null];
   patience = [40, 40, 40];
   guestNames = [null, null, null];
@@ -118,9 +156,17 @@ function startGame() {
   clockId = setInterval(() => {
     state.time -= 1;
     updateDisplay();
-    if (state.time <= 40 && state.time > 20) setEvent("storm");
-    else if (state.time <= 20) setEvent("missing_stock");
-    else setEvent("none");
+    if (manualEvent && resetEventPhase) {
+      if (automaticEventPhase() !== resetEventPhase) {
+        resetEventPhase = null;
+        manualEvent = false;
+      } else {
+        setEvent("none");
+      }
+    }
+    if (!manualEvent) {
+      setEvent(automaticEventPhase());
+    }
     if (state.time <= 0) endGame();
   }, 1000);
   patienceId = setInterval(tickPatience, 100);
@@ -151,7 +197,15 @@ function setEvent(eventName) {
   if (eventName === "storm") {
     icon.textContent = "STORM";
     name.textContent = "Heavy Storm";
-    tip.textContent = "Neighbors are cold! Herbal Soup is in high demand.";
+    tip.textContent = "Neighbors are cold! Warm soups are in high demand.";
+    guestEls.forEach((_, i) => {
+      const started = state.pots.some(pot => pot.guestIndex === i);
+      if (guests[i] && !started) {
+        const soup = STORM_SOUPS[Math.floor(Math.random() * STORM_SOUPS.length)];
+        guests[i] = soup;
+        renderGuest(i, soup, false);
+      }
+    });
     if (state.mode === "playing") startRain();
   } else if (eventName === "missing_stock") {
     icon.textContent = "STOCK";
@@ -159,6 +213,7 @@ function setEvent(eventName) {
     tip.textContent = "Bean & Corn Soup is temporarily unavailable.";
     stopRain();
     setStockLock(true);
+    syncMissingStockGuests();
   } else {
     icon.textContent = "CALM";
     name.textContent = "Calm Shift";
@@ -181,9 +236,18 @@ function setStockLock(locked) {
 }
 
 function newGuest() {
-  if (state.activeEvent === "storm" && Math.random() < 0.85) return "Herbal Soup";
-  if (state.activeEvent === "missing_stock" && Math.random() < 0.6) return "Bean & Corn Soup";
+  if (state.activeEvent === "storm" && Math.random() < 0.85) {
+    return STORM_SOUPS[Math.floor(Math.random() * STORM_SOUPS.length)];
+  }
   const dishes = Object.keys(RECIPES);
+  if (state.activeEvent === "missing_stock") {
+    const unavailable = dishes.filter(dish => recipeUnavailable(dish));
+    const available = dishes.filter(dish => !recipeUnavailable(dish));
+    if (unavailable.length && available.length && Math.random() < 0.15) {
+      return unavailable[Math.floor(Math.random() * unavailable.length)];
+    }
+    if (available.length) return available[Math.floor(Math.random() * available.length)];
+  }
   return dishes[Math.floor(Math.random() * dishes.length)];
 }
 
@@ -198,7 +262,7 @@ function renderGuest(index, dish, resetPatience) {
   const guest = guestEls[index];
   guest.draggable = state.mode === "playing";
   guest.querySelector(".speech").innerHTML = `Guest ${guestNames[index] || "____"}<br>Wanting <strong>${dish}</strong>`;
-  const needsResponse = state.activeEvent === "missing_stock" && dish === "Bean & Corn Soup";
+  const needsResponse = recipeUnavailable(dish);
   guest.classList.toggle("needs-response", needsResponse);
   guest.style.cursor = needsResponse ? "pointer" : "default";
   renderPatience(index);
@@ -213,12 +277,19 @@ function renderPatience(index) {
 
 function tickPatience() {
   if (state.mode !== "playing") return;
+  if (state.activeEvent === "missing_stock") syncMissingStockGuests();
   for (let i = 0; i < guests.length; i++) {
     if (!guests[i]) continue;
     patience[i] = Math.max(0, patience[i] - 0.1);
     renderPatience(i);
     if (patience[i] <= 0) guestLeaves(i);
   }
+}
+
+function syncMissingStockGuests() {
+  guestEls.forEach((_, i) => {
+    if (guests[i]) renderGuest(i, guests[i], false);
+  });
 }
 
 function guestLeaves(index) {
@@ -243,7 +314,7 @@ function guestLeaves(index) {
 
 function apologize(index) {
   if (state.mode !== "playing" || state.activeEvent !== "missing_stock") return;
-  if (guests[index] !== "Bean & Corn Soup") return;
+  if (!recipeUnavailable(guests[index])) return;
   setStatus("Sorry, it's unavailable — guest thanked you and stepped out.");
   guests[index] = null;
   guestNames[index] = null;
@@ -266,7 +337,7 @@ function dragGuest(event) {
     event.preventDefault();
     return;
   }
-  if (state.activeEvent === "missing_stock" && guests[index] === "Bean & Corn Soup") {
+  if (state.activeEvent === "missing_stock" && recipeUnavailable(guests[index])) {
     event.preventDefault();
     setStatus("That recipe is unavailable.");
     return;
@@ -356,26 +427,36 @@ function beginCook(potIndex) {
   setStatus(`Cooking ${pot.dish}.`);
   const cookingSession = sessionId;
   const started = Date.now();
+  const cookDuration = fastPotUnlocked && potIndex === 0 ? 1400 : 2000;
   const progressTimer = setInterval(() => {
     if (cookingSession !== sessionId || pot.status !== "cooking") {
       clearInterval(progressTimer);
       return;
     }
-    renderProgress(potIndex, Math.min(100, (Date.now() - started) / 20));
+    renderProgress(potIndex, Math.min(100, (Date.now() - started) / cookDuration * 100));
   }, 100);
   pot.timer = setTimeout(() => {
     clearInterval(progressTimer);
-    if (cookingSession !== sessionId || state.mode !== "playing") return;
+    if (cookingSession !== sessionId) return;
     pot.status = "full";
     renderProgress(potIndex, 100);
     renderPot(potIndex);
     setStatus(`${pot.dish} is ready.`);
-  }, 2000);
+  }, cookDuration);
 }
 
 function renderProgress(potIndex, percent) {
   const potEl = potEls[potIndex];
-  potEl.querySelector(".progress-bar").style.width = `${percent}%`;
+  const clamped = Math.max(0, Math.min(100, percent));
+  const bar = potEl.querySelector(".progress-bar");
+  bar.style.width = `${clamped}%`;
+  if (clamped < 50) {
+    const amount = clamped / 50;
+    bar.style.backgroundColor = `rgb(${220 + Math.round(amount * 35)}, ${60 + Math.round(amount * 160)}, 60)`;
+  } else {
+    const amount = (clamped - 50) / 50;
+    bar.style.backgroundColor = `rgb(${255 - Math.round(amount * 155)}, ${220 + Math.round(amount * 20)}, ${60 + Math.round(amount * 36)})`;
+  }
   potEl.querySelector(".progress").setAttribute("aria-valuenow", String(Math.round(percent)));
 }
 
@@ -386,6 +467,7 @@ function renderPot(index) {
   const target = potEl.querySelector(".pot-target");
   const ready = potEl.querySelector(".ready-bowl");
   potEl.className = "pot";
+  if (fastPotUnlocked && index === 0) potEl.classList.add("upgraded");
   if (pot.status === "cooking") potEl.classList.add("cooking");
   if (pot.status === "full") potEl.classList.add("full");
   image.hidden = false;
@@ -404,6 +486,7 @@ function renderPot(index) {
     target.textContent = `Target: ${pot.targetRecipe} — Needs: ${needs}`;
   }
   ready.disabled = pot.status !== "full";
+  ready.hidden = pot.status === "empty";
   if (pot.status === "full") {
     ready.innerHTML = `<img class="dish-icon" src="${RECIPES[pot.dish].image}" alt=""> Serve ${pot.dish}`;
     ready.onclick = null;
@@ -411,7 +494,15 @@ function renderPot(index) {
     ready.textContent = pot.status === "cooking" ? "Cooking…" : pot.status === "targeted" ? "Add ingredients" : "Empty";
     ready.onclick = null;
   }
-  if (pot.status === "empty") renderProgress(index, 0);
+  if (pot.status === "empty") {
+    renderProgress(index, 0);
+  } else if (pot.status === "targeted") {
+    const neededTotal = Object.values(pot.needed).reduce((sum, count) => sum + count, 0);
+    const addedTotal = Object.keys(pot.needed).reduce((sum, name) => sum + (pot.added[name] || 0), 0);
+    renderProgress(index, neededTotal ? addedTotal / neededTotal * 100 : 0);
+  } else if (pot.status === "cooking") {
+    renderProgress(index, 0);
+  }
 }
 
 function serveDish(potIndex) {
@@ -425,6 +516,17 @@ function serveDish(potIndex) {
   const servedDish = pot.dish;
   state.served += 1;
   state.streak += 1;
+  if (state.served >= 5 && !fastPotUnlocked) {
+    fastPotUnlocked = true;
+    renderPot(0);
+    setStatus("Pot 1 upgraded: 30% faster cooking.");
+  }
+  if (state.streak >= 10 && !extraPotUnlocked) {
+    extraPotUnlocked = true;
+    potEls[2].hidden = false;
+    document.getElementById("pots").classList.add("extra-pot-active");
+  }
+  updateStreakPotProgress();
   guests[guestIndex] = null;
   guestNames[guestIndex] = null;
   guestEls[guestIndex].classList.remove("selected");
@@ -452,10 +554,10 @@ function startRain() {
   rainRunning = true;
   rainCanvas.style.display = "block";
   resizeRain();
-  const drops = Array.from({ length: 55 }, () => ({
+  const drops = Array.from({ length: 110 }, () => ({
     x: Math.random() * rainCanvas.width,
     y: Math.random() * rainCanvas.height,
-    speed: 2 + Math.random() * 3
+    speed: 4 + Math.random() * 5
   }));
   function draw() {
     if (!rainRunning) return;
@@ -463,7 +565,7 @@ function startRain() {
     rainContext.fillStyle = "rgba(70,130,180,.55)";
     drops.forEach(drop => {
       rainContext.beginPath();
-      rainContext.arc(drop.x, drop.y, 2, 0, Math.PI * 2);
+      rainContext.arc(drop.x, drop.y, 4, 0, Math.PI * 2);
       rainContext.fill();
       drop.y += drop.speed;
       if (drop.y > rainCanvas.height) drop.y = -5;
@@ -491,7 +593,7 @@ guestEls.forEach(guest => {
     guestEls.forEach((card, cardIndex) => {
       card.classList.toggle("selected", cardIndex === selectedGuestIndex);
     });
-    if (state.activeEvent === "missing_stock" && guests[index] === "Bean & Corn Soup") apologize(index);
+    if (recipeUnavailable(guests[index])) apologize(index);
   });
 });
 
@@ -523,4 +625,43 @@ potEls.forEach(potEl => {
 
 startButton.addEventListener("click", startGame);
 document.getElementById("play-again").addEventListener("click", startGame);
+document.getElementById("test-storm").addEventListener("click", () => {
+  if (state.mode !== "playing") state.mode = "playing";
+  manualEvent = true;
+  resetEventPhase = null;
+  setEvent("storm");
+  clearTimeout(manualEventTimeout);
+  manualEventTimeout = setTimeout(() => {
+    manualEvent = false;
+    setEvent("none");
+  }, 15000);
+});
+document.getElementById("test-stock").addEventListener("click", () => {
+  if (state.mode !== "playing") state.mode = "playing";
+  manualEvent = true;
+  resetEventPhase = null;
+  setEvent("missing_stock");
+  clearTimeout(manualEventTimeout);
+  manualEventTimeout = setTimeout(() => {
+    manualEvent = false;
+    setEvent("none");
+  }, 15000);
+});
+document.getElementById("reset-event").addEventListener("click", () => {
+  clearTimeout(manualEventTimeout);
+  manualEventTimeout = null;
+  manualEvent = true;
+  resetEventPhase = automaticEventPhase();
+  setEvent("none");
+});
+document.getElementById("test-add-pot").addEventListener("click", () => {
+  extraPotUnlocked = true;
+  potEls[2].hidden = false;
+  document.getElementById("pots").classList.add("extra-pot-active");
+});
+document.getElementById("test-remove-pot").addEventListener("click", () => {
+  extraPotUnlocked = false;
+  potEls[2].hidden = true;
+  document.getElementById("pots").classList.remove("extra-pot-active");
+});
 resetGame();
