@@ -1,0 +1,29 @@
+# --- Secrets & Environment Variables ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# --- Dependencies & Packages ---
+node_modules/
+vendor/
+.venv/
+venv/
+__pycache__/
+
+# --- Build Outputs & Cache ---
+dist/
+build/
+out/
+.next/
+.cache/
+*.log
+
+# --- OS & Editor Files ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
