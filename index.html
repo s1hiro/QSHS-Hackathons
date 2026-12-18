@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Warmth &amp; Resilience</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="rain-layer" aria-hidden="true"></canvas>
+  <header class="top-bar">
+    <h1>Warmth &amp; Resilience</h1>
+    <div>Time <strong id="time">60</strong>s</div>
+    <button id="start-button" type="button">Start</button>
+    <div>Bowls <strong id="served">0</strong></div>
+    <div>Streak <strong id="streak">0</strong></div>
+  </header>
+
+  <section id="event-banner" class="event-banner calm" aria-live="polite">
+    <span id="event-icon" class="event-icon" aria-hidden="true">CALM</span>
+    <strong id="event-name">Calm Shift</strong>
+    <span id="event-tip">Kitchen running smoothly.</span>
+  </section>
+
+  <main>
+    <p id="status" role="status">Press Start to open the kitchen.</p>
+
+    <section class="community" aria-labelledby="community-title">
+      <h2 id="community-title">Community Table</h2>
+      <div id="guests" class="guests">
+        <article class="guest" data-guest="0">
+          <img src="assets/guest-neutral.png" alt="" onerror="this.hidden=true; this.nextElementSibling.hidden=false">
+          <span class="guest-fallback" hidden>Guest</span>
+          <div class="speech">Waiting for <strong>—</strong></div>
+          <div class="patience"><span class="patience-bar"></span></div>
+          <small class="patience-label">20.0s</small>
+        </article>
+        <article class="guest" data-guest="1">
+          <img src="assets/guest-neutral.png" alt="" onerror="this.hidden=true; this.nextElementSibling.hidden=false">
+          <span class="guest-fallback" hidden>Guest</span>
+          <div class="speech">Waiting for <strong>—</strong></div>
+          <div class="patience"><span class="patience-bar"></span></div>
+          <small class="patience-label">20.0s</small>
+        </article>
+        <article class="guest" data-guest="2">
+          <img src="assets/guest-neutral.png" alt="" onerror="this.hidden=true; this.nextElementSibling.hidden=false">
+          <span class="guest-fallback" hidden>Guest</span>
+          <div class="speech">Waiting for <strong>—</strong></div>
+          <div class="patience"><span class="patience-bar"></span></div>
+          <small class="patience-label">20.0s</small>
+        </article>
+      </div>
+    </section>
+
+    <section class="cooking" aria-labelledby="cooking-title">
+      <h2 id="cooking-title">Cooking Station</h2>
+      <div id="pots" class="pots">
+        <div class="pot" data-pot="0" ondragover="allowDrop(event)" ondrop="dropPot(event)">
+          <img class="pot-image" src="assets/pot-empty.png" alt="" onerror="this.hidden=true; this.nextElementSibling.hidden=false">
+          <span class="pot-fallback" hidden>Pot</span>
+          <div class="progress" role="progressbar" aria-label="Cooking progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-bar"></div></div>
+          <button class="ready-bowl" type="button" disabled>Empty</button>
+        </div>
+        <div class="pot" data-pot="1" ondragover="allowDrop(event)" ondrop="dropPot(event)">
+          <img class="pot-image" src="assets/pot-empty.png" alt="" onerror="this.hidden=true; this.nextElementSibling.hidden=false">
+          <span class="pot-fallback" hidden>Pot</span>
+          <div class="progress" role="progressbar" aria-label="Cooking progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="progress-bar"></div></div>
+          <button class="ready-bowl" type="button" disabled>Empty</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="pantry" aria-labelledby="pantry-title">
+    <h2 id="pantry-title">Pantry</h2>
+    <div class="ingredient-list">
+      <button class="ingredient" data-ingredient="greens" draggable="true" ondragstart="dragIngredient(event)" type="button">
+        <img src="assets/greens.png" alt="" onerror="this.hidden=true">
+        Greens
+        <small>Hot Soup</small>
+      </button>
+      <button class="ingredient" data-ingredient="beans" draggable="true" ondragstart="dragIngredient(event)" type="button">
+        <img src="assets/beans.png" alt="" onerror="this.hidden=true">
+        Beans
+        <small>Beans &amp; Corn Stew</small>
+        <b class="stock-badge" hidden>Out of Stock</b>
+      </button>
+      <button class="ingredient" data-ingredient="corn" draggable="true" ondragstart="dragIngredient(event)" type="button">
+        <img src="assets/corn.png" alt="" onerror="this.hidden=true">
+        Corn
+        <small>Beans &amp; Corn Stew</small>
+        <b class="stock-badge" hidden>Out of Stock</b>
+      </button>
+    </div>
+  </footer>
+
+  <section id="end-screen" class="end-screen" hidden>
+    <h2>Kitchen closed</h2>
+    <p>Bowls Served: <strong id="final-served">0</strong></p>
+    <p>Streak: <strong id="final-streak">0</strong></p>
+    <button id="play-again" type="button">Play Again</button>
+  </section>
+
+  <script src="app.js"></script>
+</body>
+</html>
